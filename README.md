@@ -1,121 +1,159 @@
 # Turbin3 Builders Cohort — Prerequisite Challenge
 
-My submission for the Turbin3 Builders Cohort prerequisite challenge.
+Submission for the **Turbin3 Q3 2026 Builders Cohort** prerequisite challenge.
 
-**GitHub:** [Mgabal](https://github.com/Mgabal)
+**Author:** [Mgabal](https://github.com/Mgabal) · **Program ID:** `Cf8fiYibaAkPDzYxj6EMJ2sP51ftorT5Xeab5HT9RL4U` · **Network:** Solana Devnet
+
+---
 
 ## Overview
 
-This challenge focused on understanding and extending an unfamiliar Anchor-based Solana Vault program.
+This challenge focused on understanding and extending an unfamiliar Anchor-based Solana Vault program. The core objective was to extend the `withdraw` instruction with a Cross-Program Invocation (CPI) to a Registration Program — demonstrating how Solana programs communicate with each other on-chain.
 
-The main objective was to:
+---
 
-- Understand the existing Vault program and its instructions.
-- Understand the accounts and state involved.
-- Extend the `withdraw` instruction with a Cross-Program Invocation (CPI).
-- Call the Registration Program from the Vault Program during withdrawal.
-- Deploy the modified Vault program to Solana Devnet.
-- Verify the program through tests.
-- Create an architecture diagram explaining the system.
-- Explain the architecture and flow in a short video.
+## Deliverables
 
-## Tasks Completed
+| Deliverable | Link |
+|-------------|------|
+| Architecture Diagram | [View on Google Drive](https://drive.google.com/file/d/1tJWKnvLMuDwt8BZCymk0VUPJV9kl_s7d/view?usp=sharing) |
+| Architecture Walkthrough Video | [Watch on YouTube](https://youtu.be/KmvKYdAw3os) |
+| Modified Vault Program | This repository |
+
+---
+
+## Tasks
 
 ### Task 1 — Understand the Vault Program
 
-The Vault program provides four main instructions:
+The Vault program exposes four instructions:
 
-- `initialize()` — initializes the Vault state.
-- `deposit(amount)` — deposits funds into the Vault.
-- `withdraw(amount)` — withdraws funds from the Vault.
-- `close()` — closes the Vault account.
+| Instruction | Description |
+|-------------|-------------|
+| `initialize()` | Creates the user's VaultState PDA and stores bump seeds |
+| `deposit(amount)` | Transfers SOL from the user into the Vault PDA via CPI to System Program |
+| `withdraw(amount)` | Transfers SOL from the Vault PDA back to the user, then registers the user via CPI |
+| `close()` | Closes the Vault and VaultState accounts, returning lamports to the user |
 
-The Vault state is stored in Solana accounts, while the program contains the logic that operates on those accounts.
+**Key accounts:**
+
+```
+User Wallet
+    │
+    │  seeds: ["state", user]
+    ▼
+VaultState PDA  ──── stores vault_bump, state_bump
+    │
+    │  seeds: ["vault", vault_state]
+    ▼
+Vault PDA  ──── holds SOL
+```
+
+Programs on Solana are stateless — all state lives in accounts passed into each instruction. The Vault program contains the logic; the VaultState and Vault PDAs contain the data and funds.
+
+---
 
 ### Task 2 — Extend the Vault with CPI
 
-The `withdraw` instruction was extended to perform a Cross-Program Invocation (CPI) to the Registration Program.
+The `withdraw` instruction was extended to perform a Cross-Program Invocation (CPI) to the Registration Program after transferring SOL back to the user.
 
-The flow is:
+**Extended withdrawal flow:**
 
-```text
+```
 User
-  |
-  | withdraw()
-  v
+  │
+  │  withdraw(amount)
+  ▼
 Vault Program
-  |
-  | CPI: initialize()
-  v
-Registration Program
-  |
-  | records GitHub username
-  v
-Registration Account
+  │
+  ├──────────────────────────────────────────┐
+  │                                          │
+  │  CPI → System Program                   │  CPI → Registration Program
+  │  transfer SOL: Vault PDA → User         │  initialize(github_username)
+  │                                          │
+  ▼                                          ▼
+User receives SOL               Registration Account (PDA)
+                                    │
+                                    └── records: "Mgabal"
+```
 
-The important part is that the Vault Program performs the CPI itself rather than the client directly calling the Registration Program.
+**The critical implementation detail:**
 
-The GitHub username registered for this submission is:
+The Vault PDA has no private key, so the program authorizes the SOL transfer using PDA signer seeds:
 
-Mgabal
+```rust
+let seeds = &[
+    b"vault",
+    self.vault_state.to_account_info().key.as_ref(),
+    &[self.vault_state.vault_bump],
+];
+let signer_seeds = &[&seeds[..]];
+```
 
-The modified program was deployed to Solana Devnet and the tests were successfully run.
+The `application_account` PDA is derived using the Registration Program's ID — not the Vault Program's ID:
 
-Task 3 — Architecture Diagram
+```rust
+#[account(
+    mut,
+    seeds = [b"prereqs", user.key().as_ref()],
+    seeds::program = application_program.key(),
+    bump,
+)]
+pub application_account: UncheckedAccount<'info>,
+```
 
-The architecture diagram shows:
+**GitHub username registered:** `Mgabal`
 
-User / Wallet
-Vault Program
-Vault State
-Registration Program
-Registration Account
-System Program
-The withdrawal and CPI flow
+The modified program was deployed to Solana Devnet and the full test suite completed successfully.
 
-View the Architecture Diagram
+---
 
-Task 4 — Architecture Video
+### Task 3 — Architecture Diagram
 
-A short video explaining the architecture and the overall program flow:
+The architecture diagram illustrates the accounts, instructions, program boundaries, and CPI flow.
 
-Watch the Architecture Walkthrough on YouTube
+[View Architecture Diagram](https://drive.google.com/file/d/1tJWKnvLMuDwt8BZCymk0VUPJV9kl_s7d/view?usp=sharing)
 
-Key Takeaway
+---
 
-The main concept demonstrated by this challenge is how one Solana program can interact with another program through a Cross-Program Invocation.
+### Task 4 — Architecture Video
 
-In this implementation, the user interacts with the Vault Program. During withdraw, the Vault performs a CPI to the Registration Program, which then records the user's GitHub username.
+A 3-minute walkthrough explaining the program architecture and CPI flow.
 
-User
-  |
-  v
-Vault Program
-  |
-  | withdraw()
-  |    |
-  |    └── CPI
-  |          |
-  |          v
-  |    Registration Program
-  |          |
-  |          v
-  |    Registration Account
-  |
-  v
-Vault State
-Environment
-Rust
-Solana CLI
-Anchor
-TypeScript
-LiteSVM
-Solana Devnet
-Program
+[Watch on YouTube](https://youtu.be/KmvKYdAw3os)
 
-Program ID:
+---
 
-Cf8fiYibaAkPDzYxj6EMJ2sP51ftorT5Xeab5HT9RL4U
-Verification
+## Key Concept
 
-The modified program was deployed to Devnet and the test suite completed successfully.# pre-req-vaultt
+The central idea demonstrated by this challenge is **Cross-Program Invocation (CPI)** — how one Solana program calls an instruction in another program from within its own execution.
+
+In this implementation:
+- The user interacts only with the Vault Program
+- The Vault Program internally calls the Registration Program during `withdraw`
+- The Registration Program records the GitHub username on-chain
+- The client never calls the Registration Program directly
+
+This pattern is fundamental to composability in the Solana ecosystem.
+
+---
+
+## Environment
+
+- Rust
+- Solana CLI
+- Anchor Framework
+- TypeScript
+- LiteSVM
+- Solana Devnet
+
+---
+
+## Verification
+
+Program deployed to Devnet and verified:
+
+```
+Program ID: Cf8fiYibaAkPDzYxj6EMJ2sP51ftorT5Xeab5HT9RL4U
+Network:    Solana Devnet
+```
